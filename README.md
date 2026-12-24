@@ -31,6 +31,8 @@ NEXT_PUBLIC_FIREBASE_APP_ID=
 | `app/` | Páginas (inicio, lubricentro, inventario-taller, anotaciones, reportes) |
 | `actions/` | Lectura/escritura en Firestore. El stock se modifica siempre dentro de transacciones |
 | `actions/ingresos.ts` | Ingreso de mercadería: suma stock, actualiza costos y guarda el comprobante en `ingresos_mercaderia` |
+| `actions/cuentas.ts` | Clientes que deben (`cuentas_clientes`), compras a proveedores (`compras_proveedores`) y fondos (`movimientos_fondos`) |
+| `lib/cuentas.ts` | Saldos, vencimientos, deuda por proveedor y préstamos entre fondos |
 | `components/ui/` | Componentes reutilizables: `Modal`, `NumberInput`, avisos/diálogos (`Feedback`), chips, paginación |
 | `lib/format.ts` | Formato de pesos, fechas (zona Argentina) y parseo de números (`1.500,50`) |
 | `lib/stock.ts` | Estado de stock (sin / bajo / ok) y tipo de filtro |
@@ -51,6 +53,11 @@ NEXT_PUBLIC_FIREBASE_APP_ID=
 - **Gastos / Alquiler** no cuentan como ventas: se restan en el "resultado neto".
 - **Aumento masivo de precios** (Lubricentro → Precios): se aplica a los productos filtrados; puede tocar costo, venta o ambos y redondear la venta hacia arriba.
 - **Ingreso de mercadería** (Lubricentro → Ingreso): suma stock y, si se elige, actualiza el costo y recalcula la venta manteniendo el recargo.
+- **Rubros**: cada producto y cada compra es de *Lubricentro autos* o de *Cajas automáticas*. Un producto sin rubro cuenta como lubricentro.
+- **Clientes que deben**: se cargan desde la anotación ("El cliente queda debiendo") o desde Cuentas. La venta se registra por el total; los pagos posteriores no suman ventas.
+- **Compras a proveedores**: no cuentan como gastos (el costo se descuenta al vender). Una factura con productos de los dos rubros se guarda como una compra por rubro.
+- **Fondos**: hay uno por rubro. Si un fondo paga una compra del otro, queda anotado cuánto le debe. Las ventas no entran solas a los fondos: se cargan con "Movimiento".
+- **Reglas de Firestore** (base `gtm2`): tienen que permitir las tres colecciones de `actions/cuentas.ts`.
 - **Ganancia en reportes**: si un item vendido no tiene costo cargado pero está vinculado a un producto, se estima con el costo actual del producto. La mano de obra cuenta como ganancia completa.
 
 ## Publicación

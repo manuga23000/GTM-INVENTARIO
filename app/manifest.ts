@@ -26,6 +26,7 @@ export default function manifest(): MetadataRoute.Manifest {
     shortcuts: [
       { name: "Nueva anotación", short_name: "Anotar", url: "/anotaciones?nueva=1", icons: [{ src: "/icon-192.png", sizes: "192x192" }] },
       { name: "Lubricentro", url: "/lubricentro", icons: [{ src: "/icon-192.png", sizes: "192x192" }] },
+      { name: "Cuentas", url: "/cuentas", icons: [{ src: "/icon-192.png", sizes: "192x192" }] },
       { name: "Reportes", url: "/reportes", icons: [{ src: "/icon-192.png", sizes: "192x192" }] },
     ],
   };

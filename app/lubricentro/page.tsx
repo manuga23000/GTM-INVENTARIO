@@ -23,7 +23,8 @@ import {
   obtenerProductosLubricentro,
 } from "@/actions/lubricentro";
 import { calcularMargen, coincideBusqueda, formatCurrency, formatPercent, round2 } from "@/lib/format";
-import { estadoStock, tipoFiltroDe } from "@/lib/stock";
+import { estadoStock, rubroDe, tipoFiltroDe } from "@/lib/stock";
+import { ETIQUETAS_RUBRO, RUBROS } from "@/types/cuentas";
 import { cn } from "@/lib/utils";
 
 const PAGE_SIZE = 20;
@@ -95,6 +96,7 @@ export default function LubricentroInventario() {
   const [searchTerm, setSearchTerm] = useState("");
   const [categoria, setCategoria] = useState("Todos");
   const [tipoFiltro, setTipoFiltro] = useState("Todos");
+  const [rubro, setRubro] = useState("Todos");
   const [filtroStock, setFiltroStock] = useState("todos");
   const [orden, setOrden] = useState<Orden>("recientes");
   const [page, setPage] = useState(1);
@@ -123,7 +125,7 @@ export default function LubricentroInventario() {
   }, []);
 
   // Filtros por búsqueda + categoría + tipo de filtro (base para contar chips)
-  const porBusqueda = useMemo(
+  const porTexto = useMemo(
     () =>
       productos.filter((p) =>
         coincideBusqueda(
@@ -137,6 +139,10 @@ export default function LubricentroInventario() {
         )
       ),
     [productos, searchTerm]
+  );
+  const porBusqueda = useMemo(
+    () => (rubro === "Todos" ? porTexto : porTexto.filter((p) => rubroDe(p) === rubro)),
+    [porTexto, rubro]
   );
 
   const porCategoria = useMemo(() => {
@@ -260,7 +266,7 @@ export default function LubricentroInventario() {
   };
 
   const hayFiltros =
-    searchTerm || categoria !== "Todos" || filtroStock !== "todos" || tipoFiltro !== "Todos";
+    searchTerm || rubro !== "Todos" || categoria !== "Todos" || filtroStock !== "todos" || tipoFiltro !== "Todos";
 
   return (
     <div className="mx-auto max-w-7xl px-4 py-6 sm:py-8">
@@ -312,6 +318,24 @@ export default function LubricentroInventario() {
             <option value="precio">Mayor precio primero</option>
           </select>
         </div>
+
+        <FilterChips
+          label="Rubro"
+          value={rubro}
+          onChange={(v) => {
+            cambiarFiltro(setRubro)(v);
+            setCategoria("Todos");
+            setTipoFiltro("Todos");
+          }}
+          options={[
+            { value: "Todos", label: "Todos", count: porTexto.length },
+            ...RUBROS.map((r) => ({
+              value: r,
+              label: ETIQUETAS_RUBRO[r],
+              count: porTexto.filter((p) => rubroDe(p) === r).length,
+            })),
+          ]}
+        />
 
         <FilterChips
           label="Categoría"

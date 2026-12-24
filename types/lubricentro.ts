@@ -1,5 +1,6 @@
 // types/lubricentro.ts
 import { Timestamp } from "firebase/firestore";
+import type { Rubro } from "@/types/cuentas";
 
 export const TIPOS_FILTRO = ["Aire", "Aceite", "Combustible", "Habitáculo"] as const;
 export type TipoFiltro = (typeof TIPOS_FILTRO)[number];
@@ -10,6 +11,8 @@ export interface ProductoLubricentro {
   descripcion: string;
   marca: string;
   categoria: string;
+  /** Sin valor = lubricentro de autos (productos cargados antes de separar los rubros). */
+  rubro?: Rubro;
   stock: number;
   /** Por debajo (o igual) de este valor el producto se marca como "stock bajo". */
   stockMinimo?: number;

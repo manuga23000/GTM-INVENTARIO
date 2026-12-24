@@ -11,6 +11,10 @@ import {
   Timestamp,
 } from "firebase/firestore";
 import { round2 } from "@/lib/format";
+import { rubroDe } from "@/lib/stock";
+import { nombreProveedor } from "@/lib/cuentas";
+import { DatosCompra, escribirCompra } from "@/actions/cuentas";
+import type { Rubro } from "@/types/cuentas";
 
 const COL = "ingresos_mercaderia";
 const COL_PRODUCTOS = "lubricentro";
@@ -32,6 +36,8 @@ export interface DatosIngreso {
   items: ItemIngreso[];
   /** Si es true, actualiza costo y precio de venta de los productos. */
   actualizarPrecios: boolean;
+  /** Si está, la compra se anota en la cuenta del proveedor, separada por rubro. */
+  cuenta?: Pick<DatosCompra, "pago" | "vence">;
 }
 
 export interface IngresoGuardado {
@@ -84,6 +90,8 @@ export async function registrarIngresoMercaderia(datos: DatosIngreso) {
 
       // 2) Escrituras
       const detalle: IngresoGuardado["items"] = [];
+      const montos: Record<Rubro, number> = { LUBRICENTRO: 0, CAJAS: 0 };
+      const productosDe: Record<Rubro, string[]> = { LUBRICENTRO: [], CAJAS: [] };
       for (const { it, ref, datos: p } of leidos) {
         const stockAnterior = typeof p.stock === "number" ? p.stock : 0;
         const costoAnterior = typeof p.precioCosto === "number" ? p.precioCosto : 0;
@@ -109,13 +117,16 @@ export async function registrarIngresoMercaderia(datos: DatosIngreso) {
         if (it.costoUnitario != null) linea.costoUnitario = round2(it.costoUnitario);
         if (it.precioVenta != null) linea.precioVenta = round2(it.precioVenta);
         detalle.push(linea);
+        const rubro = rubroDe(p as { rubro?: Rubro });
+        montos[rubro] = round2(montos[rubro] + it.cantidad * (it.costoUnitario ?? costoAnterior));
+        productosDe[rubro].push(`${it.cantidad} × ${it.descripcion}`);
       }
 
       const total = round2(detalle.reduce((s, l) => s + l.cantidad * (l.costoUnitario ?? l.costoAnterior), 0));
       const unidades = round2(detalle.reduce((s, l) => s + l.cantidad, 0));
       tx.set(ingresoRef, {
         fecha: Timestamp.fromDate(new Date(`${datos.fecha}T12:00:00Z`)),
-        proveedor: (datos.proveedor || "").trim(),
+        proveedor: nombreProveedor(datos.proveedor || ""),
         remito: (datos.remito || "").trim(),
         actualizarPrecios: datos.actualizarPrecios,
         items: detalle,
@@ -123,6 +134,20 @@ export async function registrarIngresoMercaderia(datos: DatosIngreso) {
         unidades,
         createdAt: Timestamp.now(),
       });
+      if (datos.cuenta) {
+        escribirCompra(
+          { set: (ref, d) => tx.set(ref, d) },
+          {
+            ...datos.cuenta,
+            proveedor: datos.proveedor || "",
+            remito: datos.remito,
+            fecha: datos.fecha,
+            detalle: { LUBRICENTRO: productosDe.LUBRICENTRO.join(", "), CAJAS: productosDe.CAJAS.join(", ") },
+            montos,
+            ingresoId: ingresoRef.id,
+          }
+        );
+      }
       return { total, unidades, productos: detalle.length };
     });
 

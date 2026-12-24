@@ -26,6 +26,10 @@ import {
   round2,
 } from "@/lib/format";
 import { cn } from "@/lib/utils";
+import { obtenerCuentasClientes } from "@/actions/cuentas";
+import { deudasEnTexto, saldoDe } from "@/lib/cuentas";
+import { CuentaCliente } from "@/types/cuentas";
+import { armarEntrega, DatosCliente, DATOS_CLIENTE_INICIAL, DatosClienteState } from "@/components/cuentas/campos";
 
 interface AnotacionFormProps {
   anotacion?: Anotacion;
@@ -68,8 +72,11 @@ export default function AnotacionForm({ anotacion, onClose, onSuccess }: Anotaci
   );
   const [productos, setProductos] = useState<ProductoLubricentro[]>([]);
   const [loading, setLoading] = useState(false);
+  const [cuentas, setCuentas] = useState<CuentaCliente[]>([]);
+  const [quedaDebiendo, setQuedaDebiendo] = useState(false);
+  const [deudor, setDeudor] = useState<DatosClienteState>(DATOS_CLIENTE_INICIAL);
 
-  const snapshot = JSON.stringify({ fecha, tipo, titulo, descripcion, items: items.map(sinKey) });
+  const snapshot = JSON.stringify({ fecha, tipo, titulo, descripcion, items: items.map(sinKey), quedaDebiendo, deudor });
   const [inicial] = useState(snapshot);
   const isDirty = snapshot !== inicial;
 
@@ -81,6 +88,20 @@ export default function AnotacionForm({ anotacion, onClose, onSuccess }: Anotaci
       if (res.success) setProductos(res.data);
     });
   }, [tipo, productos.length]);
+
+  // Para avisar si el cliente que volvió todavía debe algo. Si falla, el formulario sigue igual.
+  useEffect(() => {
+    obtenerCuentasClientes().then((res) => {
+      if (res.success) setCuentas(res.data);
+    });
+  }, []);
+  const deudas = useMemo(
+    () =>
+      deudasEnTexto(`${titulo} ${descripcion} ${quedaDebiendo ? `${deudor.cliente} ${deudor.vehiculo}` : ""}`, cuentas).filter(
+        (c) => c.id !== anotacion?.cuentaId
+      ),
+    [titulo, descripcion, quedaDebiendo, deudor, cuentas, anotacion?.cuentaId]
+  );
 
   const productosPorId = useMemo(() => new Map(productos.map((p) => [p.id!, p])), [productos]);
 
@@ -180,6 +201,16 @@ export default function AnotacionForm({ anotacion, onClose, onSuccess }: Anotaci
       return;
     }
 
+    const financia = quedaDebiendo && !gasto && !esEdicion;
+    if (financia && !deudor.cliente.trim()) {
+      toast("Falta el nombre del cliente que queda debiendo", "error");
+      return;
+    }
+    if (financia && (deudor.entrega || 0) >= total) {
+      toast("La entrega cubre todo el total: no queda nada debiendo", "error");
+      return;
+    }
+
     setLoading(true);
     const data = {
       fecha,
@@ -193,7 +224,18 @@ export default function AnotacionForm({ anotacion, onClose, onSuccess }: Anotaci
       }),
     };
 
-    const result = anotacion?.id ? await actualizarAnotacion(anotacion.id, data) : await crearAnotacion(data);
+    const result = anotacion?.id ? await actualizarAnotacion(anotacion.id, data) : await crearAnotacion(
+          data,
+          financia
+            ? {
+                cliente: deudor.cliente,
+                telefono: deudor.telefono,
+                vehiculo: deudor.vehiculo,
+                vence: deudor.vence,
+                entrega: armarEntrega(deudor, fecha),
+              }
+            : undefined
+        );
     setLoading(false);
 
     if (result.success) {
@@ -303,6 +345,19 @@ export default function AnotacionForm({ anotacion, onClose, onSuccess }: Anotaci
             placeholder="Cliente, patente, detalles adicionales..."
           />
         </div>
+
+        {deudas.length > 0 && (
+          <div role="alert" className="flex items-start gap-3 rounded-xl border border-amber-500/40 bg-amber-500/10 p-3 text-sm text-amber-200">
+            <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0" />
+            <div>
+              {deudas.map((c) => (
+                <p key={c.id}>
+                  <strong>{c.cliente}</strong> todavía debe <strong>{formatCurrency(saldoDe(c))}</strong> de {c.concepto}
+                </p>
+              ))}
+            </div>
+          </div>
+        )}
 
         {/* Items */}
         <div>
@@ -427,6 +482,29 @@ export default function AnotacionForm({ anotacion, onClose, onSuccess }: Anotaci
             Agregar item
           </button>
         </div>
+
+        {!gasto && !esEdicion && (
+          <div className="space-y-4 rounded-xl border border-neutral-800 bg-neutral-950/50 p-3">
+            <label className="flex cursor-pointer items-start gap-3">
+              <input
+                type="checkbox"
+                checked={quedaDebiendo}
+                onChange={(e) => setQuedaDebiendo(e.target.checked)}
+                className="mt-0.5 h-5 w-5 shrink-0 accent-brand-600"
+              />
+              <span>
+                <span className="block text-sm font-medium text-white">El cliente queda debiendo</span>
+                <span className="block text-xs text-neutral-400">Se abre una cuenta con lo que falta pagar.</span>
+              </span>
+            </label>
+            {quedaDebiendo && <DatosCliente value={deudor} onChange={setDeudor} total={total} />}
+          </div>
+        )}
+        {anotacion?.cuentaId && (
+          <p className="text-xs text-neutral-400">
+            Este trabajo tiene una cuenta abierta en Cuentas. Si cambiás el total acá, la cuenta no se modifica.
+          </p>
+        )}
       </form>
     </Modal>
   );

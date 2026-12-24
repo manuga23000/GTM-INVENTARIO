@@ -1,8 +1,14 @@
 import { normalizar } from "@/lib/format";
+import type { Rubro } from "@/types/cuentas";
 import { ProductoLubricentro, TipoFiltro } from "@/types/lubricentro";
 
 /** Stock mínimo por defecto cuando el producto no tiene uno propio. */
 export const STOCK_MINIMO_DEFAULT = 2;
+
+/** Rubro del producto; los que no lo tienen cargado son de lubricentro. */
+export function rubroDe(p: { rubro?: Rubro }): Rubro {
+  return p.rubro === "CAJAS" ? "CAJAS" : "LUBRICENTRO";
+}
 
 export type EstadoStock = "sin" | "bajo" | "ok";
 

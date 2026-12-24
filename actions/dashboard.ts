@@ -2,10 +2,19 @@ import { db } from "@/lib/firebase";
 import { collection, getCountFromServer, getDocs } from "firebase/firestore";
 import { ProductoLubricentro } from "@/types/lubricentro";
 import { Anotacion } from "@/types/anotaciones";
+import { ETIQUETAS_RUBRO, Pago } from "@/types/cuentas";
 import { estadoStock } from "@/lib/stock";
 import { hoyISO, mesDe, round2, semanaDe } from "@/lib/format";
 import { calcularResumen } from "@/lib/resumen";
 import { obtenerAnotacionesPorRango, obtenerUltimasAnotaciones } from "@/actions/anotaciones";
+import { obtenerCompras, obtenerCuentasClientes } from "@/actions/cuentas";
+import { estadoCuenta, ordenarCuentas, saldoDe } from "@/lib/cuentas";
+
+export interface ResumenDeudas {
+  total: number;
+  vencidas: number;
+  items: { id: string; nombre: string; detalle: string; saldo: number; vence: string; vencida: boolean }[];
+}
 
 export interface DashboardData {
   ok: boolean;
@@ -19,6 +28,28 @@ export interface DashboardData {
   mes: { inicio: string; fin: string; ventas: number; ganancia: number; gastos: number; operaciones: number };
   semana: { ventas: number; ganancia: number };
   ultimas: Anotacion[];
+  /** null: no se pudieron leer (no es lo mismo que "nadie debe"). */
+  nosDeben: ResumenDeudas | null;
+  debemos: ResumenDeudas | null;
+}
+
+function resumirDeudas<T extends { id: string; total: number; pagos: Pago[]; vence: string; fecha: string }>(
+  cuentas: T[],
+  hoy: string,
+  texto: (c: T) => { nombre: string; detalle: string }
+): ResumenDeudas {
+  const abiertas = ordenarCuentas(cuentas, hoy).filter((c) => saldoDe(c) > 0);
+  return {
+    total: round2(abiertas.reduce((s, c) => s + saldoDe(c), 0)),
+    vencidas: abiertas.filter((c) => estadoCuenta(c, hoy) === "vencida").length,
+    items: abiertas.slice(0, 5).map((c) => ({
+      id: c.id,
+      ...texto(c),
+      saldo: saldoDe(c),
+      vence: c.vence,
+      vencida: estadoCuenta(c, hoy) === "vencida",
+    })),
+  };
 }
 
 export async function getDashboardData(): Promise<DashboardData> {
@@ -27,11 +58,13 @@ export async function getDashboardData(): Promise<DashboardData> {
   const semana = semanaDe(hoy);
 
   try {
-    const [lubriSnap, tallerCount, anotMes, ultimas] = await Promise.all([
+    const [lubriSnap, tallerCount, anotMes, ultimas, clientes, compras] = await Promise.all([
       getDocs(collection(db, "lubricentro")),
       getCountFromServer(collection(db, "inventario_taller")),
       obtenerAnotacionesPorRango(mes.inicio, mes.fin),
       obtenerUltimasAnotaciones(5),
+      obtenerCuentasClientes(),
+      obtenerCompras(),
     ]);
 
     const productos = lubriSnap.docs.map((d) => ({ id: d.id, ...d.data() })) as ProductoLubricentro[];
@@ -85,6 +118,15 @@ export async function getDashboardData(): Promise<DashboardData> {
       },
       semana: { ventas: resumenSemana.totalVentas, ganancia: resumenSemana.totalGanancia },
       ultimas: ultimas.success ? ultimas.data : [],
+      nosDeben: clientes.success
+        ? resumirDeudas(clientes.data, hoy, (c) => ({
+            nombre: c.cliente,
+            detalle: [c.vehiculo, c.concepto].filter(Boolean).join(" · "),
+          }))
+        : null,
+      debemos: compras.success
+        ? resumirDeudas(compras.data, hoy, (c) => ({ nombre: c.proveedor, detalle: ETIQUETAS_RUBRO[c.rubro] }))
+        : null,
     };
   } catch (error) {
     console.error("Error al cargar el dashboard:", error);
@@ -100,6 +142,8 @@ export async function getDashboardData(): Promise<DashboardData> {
       mes: { ...mes, ventas: 0, ganancia: 0, gastos: 0, operaciones: 0 },
       semana: { ventas: 0, ganancia: 0 },
       ultimas: [],
+      nosDeben: null,
+      debemos: null,
     };
   }
 }

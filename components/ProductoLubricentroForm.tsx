@@ -13,7 +13,9 @@ import {
 } from "@/types/lubricentro";
 import { actualizarProductoLubricentro, crearProductoLubricentro } from "@/actions/lubricentro";
 import { calcularMargen, calcularRecargo, formatCurrency, formatPercent, round2 } from "@/lib/format";
-import { STOCK_MINIMO_DEFAULT } from "@/lib/stock";
+import { rubroDe, STOCK_MINIMO_DEFAULT } from "@/lib/stock";
+import { Rubro } from "@/types/cuentas";
+import { SelectorRubro } from "@/components/cuentas/campos";
 import { cn } from "@/lib/utils";
 
 interface ProductoLubricentroFormProps {
@@ -27,6 +29,7 @@ interface FormState {
   descripcion: string;
   marca: string;
   categoria: string;
+  rubro: Rubro;
   tipoFiltro: TipoFiltro | "";
   stock: number | undefined;
   stockMinimo: number | undefined;
@@ -50,6 +53,7 @@ export default function ProductoLubricentroForm({
     descripcion: producto?.descripcion || "",
     marca: producto?.marca || "",
     categoria: producto?.categoria || "",
+    rubro: rubroDe(producto || {}),
     tipoFiltro: producto?.tipoFiltro || "",
     stock: producto?.stock ?? 0,
     stockMinimo: producto?.stockMinimo,
@@ -104,6 +108,7 @@ export default function ProductoLubricentroForm({
       descripcion: form.descripcion,
       marca: form.marca,
       categoria: form.categoria,
+      rubro: form.rubro,
       tipoFiltro: form.categoria === "Filtros" ? form.tipoFiltro : "",
       stock: form.stock ?? 0,
       precioCosto: form.precioCosto ?? 0,
@@ -151,6 +156,7 @@ export default function ProductoLubricentroForm({
       <form id="producto-form" onSubmit={handleSubmit} className="space-y-5">
         {/* Datos */}
         <section className="space-y-4">
+          <SelectorRubro label="¿Para qué se usa?" value={form.rubro} onChange={(r) => set("rubro", r)} />
           <div>
             <label className="label" htmlFor="p-descripcion">
               Descripción <span className="text-brand-500">*</span>

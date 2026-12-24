@@ -222,6 +222,7 @@ export default function AnotacionesPage() {
     if (result.success) {
       setAnotaciones((as) => as.filter((x) => x.id !== a.id));
       toast(accion === "cancelar" ? "Venta anulada y stock devuelto" : "Anotación eliminada");
+      if (a.cuentaId) toast("La deuda de este trabajo sigue en Cuentas: si ya no corresponde, borrala ahí", "warning");
     } else {
       toast(result.error, "error");
     }

@@ -10,6 +10,9 @@ import { ProductoLubricentro } from "@/types/lubricentro";
 import { registrarIngresoMercaderia } from "@/actions/ingresos";
 import { calcularMargen, formatCurrency, formatNumber, formatPercent, hoyISO, round2 } from "@/lib/format";
 import { cn } from "@/lib/utils";
+import { rubroDe } from "@/lib/stock";
+import { ETIQUETAS_RUBRO, RUBROS } from "@/types/cuentas";
+import { armarPagoCompra, InputProveedor, PagoCompra, PAGO_COMPRA_INICIAL, PagoCompraState } from "@/components/cuentas/campos";
 
 interface Linea {
   key: number;
@@ -44,6 +47,8 @@ export default function IngresoMercaderiaModal({ productos, onClose, onDone }: P
   const [proveedor, setProveedor] = useState("");
   const [remito, setRemito] = useState("");
   const [actualizarPrecios, setActualizarPrecios] = useState(true);
+  const [anotarCompra, setAnotarCompra] = useState(true);
+  const [pagoCompra, setPagoCompra] = useState<PagoCompraState>(PAGO_COMPRA_INICIAL);
   const [lineas, setLineas] = useState<Linea[]>(() => [nuevaLinea()]);
   const [guardando, setGuardando] = useState(false);
 
@@ -73,6 +78,15 @@ export default function IngresoMercaderiaModal({ productos, onClose, onDone }: P
   const completas = lineas.filter((l) => l.productoId && (l.cantidad || 0) > 0);
   const total = round2(completas.reduce((s, l) => s + (l.cantidad || 0) * (l.costo || 0), 0));
   const unidades = round2(completas.reduce((s, l) => s + (l.cantidad || 0), 0));
+  // Una misma factura puede traer productos de los dos rubros
+  const totalPorRubro = RUBROS.map((r) => ({
+    rubro: r,
+    total: round2(
+      completas
+        .filter((l) => rubroDe(porId.get(l.productoId!) || {}) === r)
+        .reduce((s, l) => s + (l.cantidad || 0) * (l.costo || 0), 0)
+    ),
+  }));
   const hayDatos = lineas.some((l) => l.productoId) || proveedor || remito;
 
   const pedirCierre = async () => {
@@ -101,12 +115,21 @@ export default function IngresoMercaderiaModal({ productos, onClose, onDone }: P
       toast("Hay productos con cantidad 0 o vacía", "error");
       return;
     }
+    if (anotarCompra && !proveedor.trim()) {
+      toast("Elegí el proveedor, o desmarcá \"Anotar en la cuenta del proveedor\"", "error");
+      return;
+    }
+    if (anotarCompra && completas.some((l) => !l.costo)) {
+      toast("Falta el costo de algún producto para anotar la compra", "error");
+      return;
+    }
     setGuardando(true);
     const res = await registrarIngresoMercaderia({
       fecha,
       proveedor,
       remito,
       actualizarPrecios,
+      cuenta: anotarCompra ? armarPagoCompra(pagoCompra) : undefined,
       items: completas.map((l) => ({
         productoId: l.productoId!,
         descripcion: porId.get(l.productoId!)?.descripcion || "",
@@ -165,7 +188,7 @@ export default function IngresoMercaderiaModal({ productos, onClose, onDone }: P
           </div>
           <div>
             <label className="label" htmlFor="in-prov">Proveedor</label>
-            <input id="in-prov" value={proveedor} onChange={(e) => setProveedor(e.target.value)} className="input" placeholder="Opcional" />
+            <InputProveedor id="in-prov" value={proveedor} onChange={setProveedor} />
           </div>
           <div>
             <label className="label" htmlFor="in-remito">Remito / factura</label>
@@ -281,6 +304,25 @@ export default function IngresoMercaderiaModal({ productos, onClose, onDone }: P
           <Plus className="h-4 w-4" />
           Agregar otro producto
         </button>
+
+        <div className="space-y-4 rounded-xl border border-neutral-800 bg-neutral-950/50 p-3">
+          <label className="flex cursor-pointer items-start gap-3">
+            <input
+              type="checkbox"
+              checked={anotarCompra}
+              onChange={(e) => setAnotarCompra(e.target.checked)}
+              className="mt-0.5 h-5 w-5 shrink-0 accent-brand-600"
+            />
+            <span>
+              <span className="block text-sm font-medium text-white">Anotar en la cuenta del proveedor</span>
+              <span className="block text-xs text-neutral-400">
+                Se separa sola según el rubro de cada producto:{" "}
+                {totalPorRubro.map((t) => `${ETIQUETAS_RUBRO[t.rubro]} ${formatCurrency(t.total)}`).join(" · ")}
+              </span>
+            </span>
+          </label>
+          {anotarCompra && <PagoCompra value={pagoCompra} onChange={setPagoCompra} />}
+        </div>
       </form>
     </Modal>
   );

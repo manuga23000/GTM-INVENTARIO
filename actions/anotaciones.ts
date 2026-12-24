@@ -21,6 +21,7 @@ import {
 import { Anotacion, ItemAnotacion, TipoAnotacion } from "@/types/anotaciones";
 import { parseDecimal, round2 } from "@/lib/format";
 import { totalAnotacion } from "@/lib/resumen";
+import { DatosCuentaCliente, escribirCuentaCliente } from "@/actions/cuentas";
 
 const COL = "anotaciones";
 const COL_PRODUCTOS = "lubricentro";
@@ -55,6 +56,7 @@ function docAAnotacion(
     descripcion: d.descripcion || "",
     items: Array.isArray(d.items) ? d.items : [],
     total: typeof d.total === "number" ? d.total : 0,
+    cuentaId: d.cuentaId,
     createdAt: d.createdAt instanceof Timestamp ? d.createdAt.toDate() : undefined,
     updatedAt: d.updatedAt instanceof Timestamp ? d.updatedAt.toDate() : undefined,
   };
@@ -101,8 +103,12 @@ function mensajeError(error: unknown, fallback: string): string {
 // Acciones
 // ---------------------------------------------------------------------------
 
+/** Datos del cliente cuando el trabajo queda (en todo o en parte) sin pagar. */
+export type Financiacion = Pick<DatosCuentaCliente, "cliente" | "telefono" | "vehiculo" | "vence" | "entrega">;
+
 export async function crearAnotacion(
-  data: Omit<Anotacion, "id">
+  data: Omit<Anotacion, "id">,
+  financiacion?: Financiacion
 ): Promise<Resultado<Anotacion>> {
   try {
     const items = limpiarItems(data.items);
@@ -142,7 +148,22 @@ export async function crearAnotacion(
         });
       }
 
+      // La deuda se crea junto con la venta: o se guardan las dos o ninguna
+      const cuentaId = financiacion
+        ? escribirCuentaCliente(
+            { set: (ref, datos) => tx.set(ref, datos) },
+            {
+              ...financiacion,
+              concepto: data.titulo || items[0].descripcion,
+              fecha: data.fecha,
+              total: totalAnotacion(items),
+              anotacionId: anotacionRef.id,
+            }
+          )
+        : undefined;
+
       tx.set(anotacionRef, {
+        ...(cuentaId ? { cuentaId } : {}),
         fecha: data.fecha ? fechaATimestamp(data.fecha) : serverTimestamp(),
         tipo: data.tipo,
         titulo: (data.titulo || "").trim(),

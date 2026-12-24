@@ -3,7 +3,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { BarChart3, FileText, Home, Package, Wrench } from "lucide-react";
+import { BarChart3, FileText, HandCoins, Home, Package, Wrench } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 const LINKS = [
@@ -11,6 +11,7 @@ const LINKS = [
   { href: "/lubricentro", label: "Lubricentro", icon: Package },
   { href: "/inventario-taller", label: "Taller", icon: Wrench },
   { href: "/anotaciones", label: "Anotaciones", icon: FileText },
+  { href: "/cuentas", label: "Cuentas", icon: HandCoins },
   { href: "/reportes", label: "Reportes", icon: BarChart3 },
 ];
 
@@ -60,13 +61,13 @@ export default function Header() {
 
       {/* Navegación inferior en mobile (más cómoda con el pulgar) */}
       <nav className="fixed inset-x-0 bottom-0 z-50 border-t border-neutral-800 bg-black/95 pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden">
-        <div className="grid grid-cols-5">
+        <div className="grid grid-cols-6">
           {LINKS.map(({ href, label, icon: Icon }) => (
             <Link
               key={href}
               href={href}
               className={cn(
-                "flex flex-col items-center gap-1 py-2.5 text-[11px] font-medium transition-colors",
+                "flex flex-col items-center gap-1 py-2.5 text-[10px] font-medium transition-colors",
                 activo(href) ? "text-brand-500" : "text-neutral-400 active:text-white"
               )}
             >

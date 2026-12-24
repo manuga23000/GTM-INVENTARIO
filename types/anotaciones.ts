@@ -28,6 +28,8 @@ export interface Anotacion {
   descripcion: string;
   items: ItemAnotacion[];
   total?: number;
+  /** Cuenta del cliente, si quedó debiendo este trabajo. */
+  cuentaId?: string;
   createdAt?: Date;
   updatedAt?: Date;
 }

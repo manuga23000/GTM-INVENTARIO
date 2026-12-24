@@ -3,20 +3,74 @@ import {
   AlertTriangle,
   BarChart3,
   ChevronRight,
+  HandCoins,
   FileText,
   Package,
   PackageX,
   Receipt,
+  Truck,
   TrendingUp,
   Wallet,
   Wrench,
 } from "lucide-react";
-import { getDashboardData } from "@/actions/dashboard";
+import { getDashboardData, ResumenDeudas } from "@/actions/dashboard";
 import InstalarApp from "@/components/InstalarApp";
 import { StatCard } from "@/components/ui";
 import { ETIQUETAS_TIPO, esGasto } from "@/types/anotaciones";
 import { formatCurrency, formatFecha, formatFechaCorta, formatNumber, hoyISO } from "@/lib/format";
 import { estadoStock } from "@/lib/stock";
+
+function TarjetaDeudas({
+  titulo,
+  icon: Icon,
+  href,
+  vacio,
+  datos,
+}: {
+  titulo: string;
+  icon: typeof HandCoins;
+  href: string;
+  vacio: string;
+  datos: ResumenDeudas | null;
+}) {
+  return (
+    <section className="card overflow-hidden">
+      <div className="flex items-center justify-between gap-3 border-b border-neutral-800 px-4 py-3">
+        <h2 className="flex items-center gap-2 font-semibold text-white">
+          <Icon className="h-4 w-4 text-brand-500" /> {titulo}
+          {datos && datos.total > 0 && <span className="tabular">{formatCurrency(datos.total)}</span>}
+        </h2>
+        <Link href={href} className="shrink-0 text-xs text-brand-400 hover:underline">
+          Ver todo
+        </Link>
+      </div>
+      {!datos ? (
+        <p className="px-4 py-8 text-center text-sm text-amber-300">No se pudieron cargar las cuentas</p>
+      ) : datos.items.length === 0 ? (
+        <p className="px-4 py-8 text-center text-sm text-neutral-500">{vacio}</p>
+      ) : (
+        <ul className="divide-y divide-neutral-800">
+          {datos.items.map((c) => (
+            <li key={c.id} className="flex items-center justify-between gap-3 px-4 py-2.5">
+              <div className="min-w-0">
+                <p className="truncate text-sm text-white">{c.nombre}</p>
+                <p className="truncate text-xs text-neutral-500">{c.detalle}</p>
+              </div>
+              <div className="shrink-0 text-right">
+                <p className="text-sm font-semibold text-white tabular">{formatCurrency(c.saldo)}</p>
+                {c.vence && (
+                  <p className={c.vencida ? "text-xs text-red-400" : "text-xs text-neutral-500"}>
+                    {c.vencida ? "Venció" : "Vence"} {formatFecha(c.vence)}
+                  </p>
+                )}
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
 
 // Siempre datos frescos: sin esto Next generaba la página una sola vez en el build.
 export const dynamic = "force-dynamic";
@@ -31,6 +85,7 @@ export default async function Home() {
     { href: "/anotaciones", label: "Anotaciones", desc: "Registrar ventas y gastos", icon: FileText },
     { href: "/lubricentro", label: "Lubricentro", desc: "Productos, stock y precios", icon: Package },
     { href: "/inventario-taller", label: "Inventario Taller", desc: "Herramientas y equipos", icon: Wrench },
+    { href: "/cuentas", label: "Cuentas", desc: "Clientes, proveedores y fondos", icon: HandCoins },
     { href: "/reportes", label: "Reportes", desc: "Resúmenes y PDF", icon: BarChart3 },
   ];
 
@@ -49,6 +104,18 @@ export default async function Home() {
           <AlertTriangle className="h-4 w-4" /> No se pudieron cargar los datos. Revisá la conexión e intentá de nuevo.
         </div>
       )}
+
+      {/* Deudas */}
+      <div className="mb-6 grid gap-4 lg:grid-cols-2">
+        <TarjetaDeudas titulo="Nos deben" icon={HandCoins} href="/cuentas" vacio="Ningún cliente debe plata" datos={d.nosDeben} />
+        <TarjetaDeudas
+          titulo="Debemos a proveedores"
+          icon={Truck}
+          href="/cuentas?ver=proveedores"
+          vacio="No hay compras sin pagar"
+          datos={d.debemos}
+        />
+      </div>
 
       {/* Ventas */}
       <h2 className="mb-3 text-xs font-semibold tracking-wider text-neutral-500 uppercase">
@@ -177,7 +244,7 @@ export default async function Home() {
       </div>
 
       {/* Accesos (en escritorio; en mobile está la barra inferior) */}
-      <div className="hidden gap-3 md:grid md:grid-cols-2 lg:grid-cols-4">
+      <div className="hidden gap-3 md:grid md:grid-cols-2 lg:grid-cols-3">
         {accesos.map(({ href, label, desc, icon: Icon }) => (
           <Link
             key={href}
